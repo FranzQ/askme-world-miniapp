@@ -7,6 +7,9 @@ import { keccak256, toUtf8Bytes } from 'viem'
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080'
 const WORLDCOIN_APP_ID = process.env.NEXT_PUBLIC_WORLDCOIN_APP_ID || 'app_staging_...'
 
+// TODO: Post-hackathon - World Chain testnet receipt contract
+// const RECEIPT_CONTRACT = process.env.NEXT_PUBLIC_RECEIPT_CONTRACT || '0x0000000000000000000000000000000000000000'
+
 export default function MiniAppPage() {
   const [subjectEns, setSubjectEns] = useState('')
   const [field, setField] = useState('full_name')
@@ -54,6 +57,7 @@ export default function MiniAppPage() {
     setError('')
     
     try {
+      // First, verify with backend
       const response = await fetch(`${API_URL}/verify/world`, {
         method: 'POST',
         headers: {
@@ -77,7 +81,13 @@ export default function MiniAppPage() {
         throw new Error(data.error || 'Verification failed')
       }
 
+      // TODO: Post-hackathon - Add on-chain receipt on World Chain testnet
+      // if (typeof window !== 'undefined' && window.ethereum && RECEIPT_CONTRACT !== '0x0000000000000000000000000000000000000000') {
+      //   // Create on-chain receipt logic here
+      // }
+      
       setSuccess('Successfully verified with World ID!')
+
       setSubjectEns('')
       setRawValue('')
       setFieldHash('')

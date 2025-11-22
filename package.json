@@ -6,7 +6,9 @@
     "dev": "next dev -p 3002",
     "build": "next build",
     "start": "next start -p 3002",
-    "lint": "next lint"
+    "lint": "next lint",
+    "compile": "forge build",
+    "deploy": "forge create --rpc-url $WORLD_CHAIN_RPC --private-key $PRIVATE_KEY contracts/VerificationReceipt.sol:VerificationReceipt"
   },
   "dependencies": {
     "@worldcoin/idkit": "^2.4.2",
