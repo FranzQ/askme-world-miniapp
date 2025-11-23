@@ -1,14 +1,31 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { IDKitWidget, VerificationLevel } from '@worldcoin/idkit'
-import { keccak256, toUtf8Bytes } from 'viem'
+import { keccak256 } from 'viem'
+import { stringToBytes } from 'viem/utils'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080'
-const WORLDCOIN_APP_ID = process.env.NEXT_PUBLIC_WORLDCOIN_APP_ID || 'app_staging_...'
+// Read env var - trim any whitespace that might cause issues
+const WORLDCOIN_APP_ID = (process.env.NEXT_PUBLIC_WORLDCOIN_APP_ID || 'app_staging_...').trim()
 
 // TODO: Post-hackathon - World Chain testnet receipt contract
 // const RECEIPT_CONTRACT = process.env.NEXT_PUBLIC_RECEIPT_CONTRACT || '0x0000000000000000000000000000000000000000'
+
+// Compute fieldHash from raw value
+const computeFieldHash = (value: string, fieldType: string): string => {
+  if (!value.trim()) return ''
+  
+  // Normalize: trim and lowercase
+  const normalized = value.trim().toLowerCase()
+  
+  // Compute valueHash = keccak256(normalized)
+  const valueHash = keccak256(stringToBytes(normalized))
+  
+  // Compute fieldHash = keccak256("VerifyENS:" + field + ":" + valueHash)
+  const fieldHashInput = `VerifyENS:${fieldType}:${valueHash}`
+  return keccak256(stringToBytes(fieldHashInput))
+}
 
 export default function MiniAppPage() {
   const [subjectEns, setSubjectEns] = useState('')
@@ -18,21 +35,14 @@ export default function MiniAppPage() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
-
-  // Compute fieldHash from raw value
-  const computeFieldHash = (value: string, fieldType: string): string => {
-    if (!value.trim()) return ''
+  const [mounted, setMounted] = useState(false)
+  
+  useEffect(() => {
+    setMounted(true)
+  }, [])
     
-    // Normalize: trim and lowercase
-    const normalized = value.trim().toLowerCase()
-    
-    // Compute valueHash = keccak256(normalized)
-    const valueHash = keccak256(toUtf8Bytes(normalized))
-    
-    // Compute fieldHash = keccak256("VerifyENS:" + field + ":" + valueHash)
-    const fieldHashInput = `VerifyENS:${fieldType}:${valueHash}`
-    return keccak256(toUtf8Bytes(fieldHashInput))
-  }
+  // Compute if we should show the widget - only after mount to avoid hydration mismatch
+  const shouldShowWidget = mounted && WORLDCOIN_APP_ID && WORLDCOIN_APP_ID !== 'app_staging_...'
 
   // Update fieldHash when rawValue or field changes
   const handleValueChange = (value: string) => {
@@ -47,6 +57,16 @@ export default function MiniAppPage() {
     setFieldHash(hash)
   }
 
+  // Ensure hash is computed whenever rawValue or field changes
+  useEffect(() => {
+    if (rawValue.trim()) {
+      const hash = computeFieldHash(rawValue, field)
+      setFieldHash(hash)
+    } else {
+      setFieldHash('')
+    }
+  }, [rawValue, field])
+
   const handleWorldVerify = async (proof: any) => {
     if (!subjectEns || !fieldHash) {
       setError('Please fill in all fields first')
@@ -55,6 +75,16 @@ export default function MiniAppPage() {
 
     setLoading(true)
     setError('')
+    
+    // Debug: Log the entire proof object structure
+    console.log('World ID proof received - full object:', proof);
+    console.log('Proof keys:', Object.keys(proof));
+    console.log('proof.proof type:', typeof proof.proof, 'isArray:', Array.isArray(proof.proof));
+    if (Array.isArray(proof.proof)) {
+      console.log('proof.proof array length:', proof.proof.length);
+    } else {
+      console.log('proof.proof string length:', proof.proof?.length, 'first 100 chars:', proof.proof?.substring(0, 100));
+    }
     
     try {
       // First, verify with backend
@@ -70,7 +100,7 @@ export default function MiniAppPage() {
           worldProof: {
             merkleRoot: proof.merkle_root,
             nullifierHash: proof.nullifier_hash,
-            proof: proof.proof,
+            proof: proof.proof, // This should be an array from World ID widget
             signal: proof.signal || `${subjectEns}:${fieldHash}`,
           },
         }),
@@ -176,14 +206,17 @@ export default function MiniAppPage() {
             </div>
           )}
 
-          {WORLDCOIN_APP_ID && WORLDCOIN_APP_ID !== 'app_staging_...' ? (
+          {!mounted ? (
+            <div className="p-4 bg-gray-100 text-gray-600 rounded text-sm">
+              Loading...
+            </div>
+          ) : shouldShowWidget ? (
             <IDKitWidget
-              app_id={WORLDCOIN_APP_ID}
+              app_id={WORLDCOIN_APP_ID as `app_${string}`}
               action="verify-ens"
               signal={fieldHash ? `${subjectEns}:${fieldHash}` : ''}
               verification_level={VerificationLevel.Orb}
               onSuccess={handleWorldVerify}
-              enableTelemetry={false}
             >
               {({ open }) => (
                 <button
